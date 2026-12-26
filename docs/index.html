@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlgoLab Scoreboard</title>
+<meta name="description" content="Do popular trading rules beat simply holding? 14 strategies, hundreds of tickers, 10 years.">
+<style>
+:root{--bg:#0a0c10;--card:#0f1318;--line:#232b37;--text:#e2e8f0;--dim:#9aa7b8;--accent:#00e5a0;--warn:#f5b041;--blue:#60a5fa;--red:#f87171}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.55 'Segoe UI',system-ui,-apple-system,sans-serif;padding:20px 16px 48px}
+main{max-width:760px;margin:0 auto}
+h1{font-size:24px;line-height:1.25;letter-spacing:-.02em;margin:4px 0 10px;text-wrap:balance}
+.brand{font-size:13px;color:var(--accent);font-weight:700}
+.lead{color:var(--dim)} .lead strong,.more strong{color:var(--text)}
+.filters{display:flex;flex-wrap:wrap;gap:8px 20px;margin:18px 0 6px}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{min-height:44px;padding:0 15px;background:none;border:0;border-right:1px solid var(--line);color:var(--dim);font:inherit;font-size:14px;cursor:pointer}
+.seg button:last-child{border:0} .seg button[aria-pressed=true]{background:rgba(0,229,160,.13);color:var(--accent);font-weight:600}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.span{font-size:13px;color:var(--dim);margin-bottom:14px}
+details{background:var(--card);border:1px solid var(--line);border-radius:11px;margin-bottom:9px}
+summary{list-style:none;cursor:pointer;padding:13px 15px} summary::-webkit-details-marker{display:none}
+.top{display:flex;align-items:baseline;gap:8px;justify-content:space-between}
+.name{font-weight:700;font-size:16px} .name::before{content:'▸';display:inline-block;width:16px;color:var(--dim);transition:transform .15s} details[open] .name::before{transform:rotate(90deg)}
+.verdict{font-size:13px;font-weight:600} .promising{color:var(--accent)} .mixed{color:var(--warn)} .weak{color:var(--dim)}
+.beat{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--dim);margin-top:7px} .beat strong{color:var(--text);font-variant-numeric:tabular-nums}
+.bar{position:relative;height:8px;border-radius:4px;background:#1b222c;margin:6px 0 9px}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--blue)} .bar b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--warn)}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px 14px;font-size:13px;color:var(--dim)} .nums strong{color:var(--text)}
+.more{border-top:1px solid var(--line);padding:12px 15px 15px;font-size:14px;color:var(--dim)} .more p+p{margin-top:9px} .more ul{padding-left:19px} .more li{margin:7px 0}
+.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums} caption{text-align:left;color:var(--text);font-weight:600;padding-bottom:4px}
+th{font-weight:500;color:var(--dim)} th,td{text-align:right;padding:4px 0;border-bottom:1px solid var(--line)} th:first-child,td:first-child{text-align:left}
+.msg{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:18px} .msg button{margin-top:12px;min-height:44px;padding:0 18px;border-radius:9px;border:1px solid var(--accent);background:none;color:var(--accent);font:inherit;cursor:pointer}
+footer{font-size:13px;color:var(--dim);margin-top:22px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">AlgoLab</div>
+  <div id="app"><div class="msg">Loading results…</div></div>
+  <footer>Research and education only, not investment advice. Past results do not predict future ones.</footer>
+</main>
+<script>
+const RULES={
+ MA_CROSS:['20/50-Day Crossover','Hold while the 20-day average price is above the 50-day average.'],
+ GOLDEN_CROSS:['Golden/Death Cross','Hold while the 50-day average price is above the 200-day average.'],
+ EMA_RIBBON:['EMA Ribbon','Hold while the 8, 21 and 55-day exponential averages are stacked in order.'],
+ SMA200_FILTER:['200-Day Filter','Hold while the price closes above its 200-day average.'],
+ FABER_MONTHLY:['10-Month Average','Hold while the month-end price is above its 10-month average (Faber, 2007). Checked once a month.'],
+ RSI:['RSI 30/70','Buy when the 14-day RSI climbs back above 30. Sell when it falls back below 70.'],
+ RSI2:['RSI-2 Pullback','In an uptrend, buy when the 2-day RSI drops below 10. Sell on a close above the 5-day average (Connors).'],
+ BOLLINGER:['Bollinger Bands','Buy a close below the lower band. Sell a close above the upper band.'],
+ STOCHASTIC:['Stochastic','Buy when %K crosses above %D below 20. Sell on the opposite cross above 80.'],
+ MACD:['MACD Signal','Hold while the MACD line is above its signal line.'],
+ BREAKOUT:['52-Week Breakout','Buy a new 52-week high on heavy volume. Sell after a 10% fall from the peak.'],
+ DUAL_MOM:['12-Month Momentum','Hold while the price is higher than 12 months ago. Checked once a month.'],
+ ATR_MOMENTUM:['ATR Breakout','Buy a 20-day high while daily ranges are growing. Sell at a trailing stop of 2 average ranges.'],
+ RSI_MACD:['RSI + MACD','Hold only while RSI is above 50 and MACD is above its signal line.']};
+const VERDICT={promising:'Promising',mixed:'Better than luck, not better than holding',weak:'No better than luck'};
+const ui={group:'all',win:'full',open:new Set()};
+let J=null;
+const $=id=>document.getElementById(id);
+const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const p1=x=>x==null?'n/a':(x<0?'−':'')+Math.abs(x).toFixed(1)+'%', p0=x=>x==null?'n/a':Math.round(x)+'%', d2=x=>x==null?'n/a':x.toFixed(2).replace('-','−');
+
+async function load(){
+  try{
+    const r=await fetch('scoreboard.json',{cache:'no-cache'}); if(!r.ok)throw new Error('HTTP '+r.status);
+    const j=await r.json(); if(!j.agg||!j.tickers||!j.universe||!j.strategies)throw new Error('incomplete file');
+    J=j; render();
+  }catch(e){ $('app').innerHTML='<div class="msg"><strong>The results could not be loaded.</strong><br>Check your connection and try again. ('+esc(e.message)+')<br><button onclick="load()">Try again</button></div>'; }
+}
+function set(k,v){ui[k]=v;render();}
+
+function render(){
+  const g=ui.group,A=J.agg[g].base[ui.win],F=J.agg[g].base,V=J.agg[g].verdict,u=J.universe,H=A.HOLD,w=J.windows[ui.win],R=J.rule;
+  const order=J.strategies.slice().sort((a,b)=>A[b].beatSharpe-A[a].beatSharpe||A[b].port.sharpe-A[a].port.sharpe);
+  const good=J.strategies.filter(s=>V[s]==='promising').length,n=J.strategies.length;
+  const what=g==='all'?u.tested+' stocks and ETFs':g==='stocks'?u.stocks+' stocks':u.etfs+' ETFs';
+  const seg=(k,opts)=>'<div class="seg" role="group">'+opts.map(([v,t])=>`<button aria-pressed="${ui[k]===v}" onclick="set('${k}','${v}')">${t}</button>`).join('')+'</div>';
+  const row=id=>{
+    const x=A[id],f=F.full[id],k=J.strategies.indexOf(id),[name,rule]=RULES[id]||[id,''];
+    const t=J.tickers.filter(t=>g==='all'||t.g===g).map(t=>({s:t.s,a:t.r[k][0],h:t.hold[0]})).sort((p,q)=>(q.a-q.h)-(p.a-p.h));
+    const tb=(cap,a)=>`<table><caption>${cap}</caption><tr><th>Ticker</th><th>Strategy</th><th>Holding</th></tr>${a.map(t=>`<tr><td>${esc(t.s)}</td><td>${p1(t.a)}</td><td>${p1(t.h)}</td></tr>`).join('')}</table>`;
+    return `<details data-id="${id}" ${ui.open.has(id)?'open':''}><summary>
+      <div class="top"><span class="name">${name}</span></div>
+      <div class="verdict ${V[id]}">10-year verdict: ${VERDICT[V[id]]}</div>
+      <div class="beat"><span>Beat holding, for the risk taken, in</span><strong>${p0(x.beatSharpe)} of ${g==='etfs'?'ETFs':g==='stocks'?'stocks':'tickers'}</strong></div>
+      <div class="bar"><i style="width:${x.beatSharpe}%"></i>${ui.win==='full'?`<b style="left:${f.luck.avg}%"></b>`:''}</div>
+      <div class="nums"><span>Per year <strong>${p1(x.cagr)}</strong>, holding ${p1(H.cagr)}</span><span>Worst drop <strong>${p1(x.dd)}</strong>, holding ${p1(H.dd)}</span></div>
+      </summary><div class="more">
+      <p>${rule}</p>
+      <p><strong>Skill or luck?</strong> Copies of this rule with random timing beat holding in ${p0(f.luck.avg)} of tickers on average. ${f.luck.asGood<0.2?'Almost none':p0(f.luck.asGood)+(f.luck.asGood<1?' (under 1%)':'')} of 1,000 random copies did as well as the real rule over 10 years.</p>
+      <p><strong>Did it hold up?</strong> It beat holding in ${p0(F.h1[id].beatSharpe)} of tickers in the first 5 years, ${p0(F.h2[id].beatSharpe)} in the last 5, and ${p0(J.agg[g].stress.full[id].beatSharpe)} over 10 years with five times the trading cost.</p>
+      <p><strong>Made more money than holding</strong> in ${p0(x.beatReturn)} of tickers. It was invested ${p0(x.inMkt)} of the time, with about ${Math.round(x.trades)} trades per ticker, ${p0(x.win)} of them winners.</p>
+      <p><strong>Equal money in every ticker at once:</strong> ${p1(x.port.cagr)} a year, worst drop ${p1(x.port.dd)}, Sharpe ${d2(x.port.sharpe)}. Holding everything: ${p1(H.port.cagr)}, ${p1(H.port.dd)}, ${d2(H.port.sharpe)}. A few big winners lift both above the typical ticker shown at the top.</p>
+      <div class="tabs">${tb('Helped most, % a year',t.slice(0,5))}${tb('Hurt most, % a year',t.slice(-5).reverse())}</div>
+      <p style="font-size:13px;margin-top:8px">These two lists always cover 10 years and compare with holding the same ticker.</p></div></details>`;
+  };
+  const y=window.scrollY;
+  $('app').innerHTML=`<h1>${good===0?`None of ${n} popular trading rules reliably beat simply holding`:`${good} of ${n} trading rules ${good===1?'looks':'look'} promising`}</h1>
+    <p class="lead">Each rule was tested on <strong>${what}</strong> over 10 years and compared with buying the same ticker and doing nothing. The bar shows how often the rule won after allowing for risk (Sharpe ratio).${ui.win==='full'?' The orange mark is what the same rule manages with <strong>random timing</strong>.':''}</p>
+    <div class="filters">${seg('group',[['all','All'],['stocks','Stocks'],['etfs','ETFs']])}${seg('win',[['full','10 years'],['h1','First 5'],['h2','Last 5']])}</div>
+    <p class="span">${w[0]} to ${w[1]}. Typical ticker, just held: ${p1(H.cagr)} a year, worst drop ${p1(H.dd)}.</p>
+    ${order.map(row).join('')}
+    <details data-id="how" ${ui.open.has('how')?'open':''}><summary><span class="name">How the test works, and its limits</span></summary><div class="more"><ul>
+      <li><strong>Which tickers:</strong> ${esc(u.label)}, plus ${u.etfs} ETFs. Using today's members instead would favor stocks that already soared.</li>
+      <li><strong>Missing companies:</strong> the membership list covers most but not all of the 500. Of those listed, ${u.unavailable.length} had no price history available (mostly bought out, some bankrupt or renamed) and ${u.shortHistory.length} had too little history. Leaving out failures makes everything here look somewhat better than it was, holding included.</li>
+      <li><strong>Trades:</strong> decided on the closing price, made at the next day's open, at a cost of ${J.costs.base/100}% each way. Waiting cash earns ${J.cashPct}% a year. Dividends are included. Taxes are not, and frequent trading usually raises them.</li>
+      <li><strong>"Promising"</strong> needs all of this: beat holding (Sharpe) in at least ${R.full}% of tickers over 10 years, ${R.half}% in each half, and ${R.stress}% at ${J.costs.stress/100}% cost; win as a combined account in all three periods; and have at most ${R.luckMax}% of random copies do as well. The rule was fixed before the full test was run.</li>
+      <li><strong>"Better than luck"</strong> means only the last of those. <strong>"No better than luck"</strong> means random timing matches it too often to tell. Rules that trade rarely are hard to judge even with 10 years of data.</li>
+      <li><strong>Sharpe ratio:</strong> return above cash, divided by how bumpy the ride was. A rule can win on Sharpe and still make less money.</li>
+      <li><strong>Hundreds of tickers are not hundreds of separate tests,</strong> because stocks tend to move together.</li>
+      <li>Computed ${esc(J.generated.slice(0,10))} from prices to ${esc(J.asOf)}.</li></ul></div></details>`;
+  document.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>d.open?ui.open.add(d.dataset.id):ui.open.delete(d.dataset.id)));
+  window.scrollTo(0,y);
+}
+load();
+</script>
+</body>
+</html>

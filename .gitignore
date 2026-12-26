@@ -1,0 +1,8 @@
+# This repo holds only the public results page. Block anything else by default.
+*
+!.gitignore
+!README.md
+!docs/
+!docs/index.html
+!docs/scoreboard.json
+!docs/.nojekyll
